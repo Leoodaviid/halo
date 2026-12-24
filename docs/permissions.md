@@ -7,7 +7,7 @@ O halo não roda como root. Para falar com um controlador, o usuário da sessão
 | Placa-mãe, ITE IT5702 | `048d:5702` | `uaccess` (ACL da sessão ativa) |
 | AORUS Waterforce, Castor3 | `1044:7a4d` | `uaccess` e `GROUP="plugdev"`, `MODE="0660"` |
 
-O `uaccess` faz o logind pôr na ACL do nó o usuário da sessão ativa do assento. Na tela de login, a sessão ativa é a do greeter, e essa entrada sai. O grupo `plugdev` continua valendo sem sessão, e é por ele que o `halod`, que roda com o linger (ver o README), continua mandando a CPU ao X 240 na tela de login e no boot. Só o Castor3 tem o grupo: o halo ainda não escreve no IT5702. Com a regra nova, qualquer processo do grupo `plugdev` abre o Castor3, mesmo fora da sessão; num PC de um usuário, isso equivale ao acesso de antes, e o `flock` do halo continua serializando quem fala com o aparelho.
+O `uaccess` faz o logind pôr na ACL do nó o usuário da sessão ativa do assento. Na tela de login, a sessão ativa é a do greeter, e essa entrada sai. O grupo `plugdev` continua valendo sem sessão, e é por ele que o `halod`, que roda com o linger (ver o README), continua mandando a CPU ao X 240 na tela de login e no boot. Só o Castor3 tem o grupo: no IT5702, o halo só escreve quando o usuário roda `halo led it5702`, dentro da sessão. Com a regra nova, qualquer processo do grupo `plugdev` abre o Castor3, mesmo fora da sessão; num PC de um usuário, isso equivale ao acesso de antes, e o `flock` do halo continua serializando quem fala com o aparelho.
 
 Ela não inclui o teclado Redragon nem barramentos I2C/SMBus. A telemetria do Waterforce (`halo telemetry waterforce`) não precisa dessa regra, porque vem do hwmon do kernel, que qualquer usuário pode ler.
 
