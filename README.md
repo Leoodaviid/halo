@@ -72,6 +72,24 @@ halo led waterforce static --color ff6600 --dry-run           # só mostra os pa
 
 O protocolo não tem leitura do estado do LED, então o modo de fábrica não pode ser restaurado com exatidão. `cycle` e `rainbow` são os mais próximos. Códigos de saída: 2 para argumento inválido, 3 para aparelho não encontrado, 4 para falta de permissão (instale a regra udev) e 5 para falha de comunicação, modelo desconhecido ou aparelho ocupado.
 
+### Fita ARGB da placa-mãe (`D_LED1`)
+
+`halo led it5702` controla a fita ligada ao `D_LED1` da placa-mãe (ITE IT5702), com os pacotes que o OpenRGB e o GIGABYTE Control Center usam (ver [docs/hardware.md](docs/hardware.md#placa-mãe-ite-it5702)):
+
+```sh
+halo led it5702 static --color ff0000                   # cor fixa, brilho 9
+halo led it5702 static --color ffffff --brightness 3
+halo led it5702 off
+halo led it5702 static --color ff0000 --dry-run         # só mostra os pacotes
+```
+
+- `--brightness` vai de 1 a 9, os níveis do GCC, com padrão 9. O `off` não aceita cor nem brilho.
+- Só o `D_LED1`. O comando não escreve no `D_LED2` nem nas zonas de 12 V, mas o `CC 32` pode religar os efeitos internos do `D_LED2`.
+- **O controlador não informa a cor atual**, então o halo não guarda nem restaura o que a fita mostrava antes.
+- **Nada é gravado na flash**, e a cor pode se perder num corte de energia.
+- Não use junto com o OpenRGB: ele não respeita o acesso exclusivo do halo.
+- Os códigos de saída são os mesmos do LED do Waterforce.
+
 ### Velocidade do Waterforce
 
 `halo speed waterforce` lê e escolhe o modo da fan e da bomba, com os presets do firmware ou uma curva Customized, só com os comandos do GIGABYTE Control Center (`E5`, `E6` e `B6`, ver [docs/protocols/castor3.md](docs/protocols/castor3.md)):

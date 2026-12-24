@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Controlador RGB ITE IT5702 da placa-mãe (`048d:5702`), só leitura.
+//! Controlador RGB ITE IT5702 da placa-mãe (`048d:5702`): a leitura da
+//! configuração. A escrita da fita do `D_LED1` fica no [`led`].
 //!
 //! Protocolo portado do driver `GigabyteRGBFusion2USBController` do OpenRGB
 //! (`Controllers/GigabyteRGBFusion2USBController/`, commit `72262b8`):
@@ -10,6 +11,8 @@
 use std::fmt;
 use std::io;
 use std::path::Path;
+
+pub mod led;
 
 use crate::hid::{DeviceMatch, HidDeviceInfo, Hidraw, OpenError, find_devices};
 
@@ -189,9 +192,25 @@ pub fn find(sysfs_root: &Path) -> Result<HidDeviceInfo, ProbeError> {
         .ok_or(ProbeError::NotFound)
 }
 
+/// Feature reports de um hidraw, trocados por um aparelho falso nos testes.
+pub trait FeatureReports {
+    fn send_feature_report(&self, data: &[u8]) -> io::Result<usize>;
+    fn get_feature_report(&self, buf: &mut [u8]) -> io::Result<usize>;
+}
+
+impl FeatureReports for Hidraw {
+    fn send_feature_report(&self, data: &[u8]) -> io::Result<usize> {
+        Hidraw::send_feature_report(self, data)
+    }
+
+    fn get_feature_report(&self, buf: &mut [u8]) -> io::Result<usize> {
+        Hidraw::get_feature_report(self, buf)
+    }
+}
+
 /// Lê a configuração do controlador. Envia só `CC 60` e depois pede o
 /// feature report `0xCC`. Nenhum outro comando é enviado.
-pub fn read_config(device: &Hidraw) -> Result<It5702Report, ProbeError> {
+pub fn read_config(device: &impl FeatureReports) -> Result<It5702Report, ProbeError> {
     device
         .send_feature_report(&read_config_request())
         .map_err(ProbeError::Io)?;

@@ -8,7 +8,7 @@ use std::time::Duration;
 use clap::builder::{PossibleValuesParser, TypedValueParser as _};
 use clap::{ArgGroup, Parser, Subcommand};
 use halo_core::hid::{Hidraw, OpenError};
-use halo_core::it5702::{self, It5702Report, ProbeError};
+use halo_core::it5702::{self, It5702Report, ProbeError, led as board_led};
 use halo_core::ram::{self, controller};
 use halo_core::waterforce::curve::Curve;
 use halo_core::waterforce::lcd::{self, LcdQuery, LcdReading};
@@ -184,6 +184,13 @@ enum LedDevice {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Fita ARGB do D_LED1 da placa-mãe, ITE IT5702 (048d:5702). Confere o
+    /// controlador com CC 60 e envia só CC 32, CC 25 e CC 28. Não grava na
+    /// flash, e a cor anterior não pode ser lida nem restaurada.
+    It5702 {
+        #[command(subcommand)]
+        action: BoardLed,
+    },
     /// Pentes Kingston Fury DDR4 da API v2 (0x58 + slot do SPD), pela moldura do
     /// FURY CTRL. off apaga (brilho 0), on reacende com o brilho padrão (80) sem
     /// mudar o efeito, default volta ao efeito padrão (rainbow), static põe uma
@@ -211,6 +218,28 @@ enum LedDevice {
         /// Prazo do restore para os pentes salvos aparecerem. Só para testes.
         #[arg(long, hide = true, default_value_t = 30_000)]
         wait_ms: u64,
+    },
+}
+
+#[derive(Subcommand)]
+enum BoardLed {
+    /// Cor fixa.
+    Static {
+        /// Cor RRGGBB.
+        #[arg(long, value_name = "RRGGBB", value_parser = parse_color)]
+        color: Rgb,
+        /// Brilho de 1 a 9, os níveis do GIGABYTE Control Center.
+        #[arg(long, default_value_t, value_parser = parse_board_brightness)]
+        brightness: board_led::Brightness,
+        /// Mostra os pacotes sem abrir o aparelho.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Apaga a fita.
+    Off {
+        /// Mostra os pacotes sem abrir o aparelho.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -373,6 +402,9 @@ fn main() -> ExitCode {
                 Err(e) => fail(&e, led_exit_code(&e)),
             }
         }
+        Command::Led {
+            device: LedDevice::It5702 { action },
+        } => led_it5702(sys, action),
         Command::Speed {
             device: SpeedDevice::Waterforce { action },
         } => speed_waterforce(sys, action),
@@ -404,6 +436,37 @@ fn main() -> ExitCode {
                     Err(e) => fail(&e, EXIT_USAGE),
                 },
             }
+        }
+    }
+}
+
+fn led_it5702(sys: &Path, action: BoardLed) -> ExitCode {
+    let (setting, dry_run) = match action {
+        BoardLed::Static {
+            color,
+            brightness,
+            dry_run,
+        } => (board_led::Setting::Static { color, brightness }, dry_run),
+        BoardLed::Off { dry_run } => (board_led::Setting::Off, dry_run),
+    };
+    if dry_run {
+        print!("{}", format_packets(&setting.packets()));
+        return ExitCode::SUCCESS;
+    }
+    match board_led::apply(sys, setting) {
+        Ok(devnode) => {
+            println!(
+                "{setting} aplicado na fita do D_LED1 em {}\nNada foi gravado na flash do controlador.",
+                devnode.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let code = match &e {
+                board_led::LedError::Probe(e) => exit_code(e),
+                _ => EXIT_FAILURE,
+            };
+            fail(&e, code)
         }
     }
 }
@@ -730,6 +793,13 @@ fn format_speed_applied(store: &SnapshotStore, a: &speed::Applied) -> String {
 
 fn parse_color(s: &str) -> Result<Rgb, String> {
     s.parse().map_err(|e: led::LedError| e.to_string())
+}
+
+fn parse_board_brightness(s: &str) -> Result<board_led::Brightness, String> {
+    s.parse()
+        .ok()
+        .and_then(board_led::Brightness::new)
+        .ok_or_else(|| format!("brilho inválido `{s}`: use de 1 a 9"))
 }
 
 /// Um pacote por linha, em hexadecimal, sem o preenchimento de zeros.
