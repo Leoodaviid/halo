@@ -355,6 +355,8 @@ const KEYS: [&str; 7] = [
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SnapshotError {
+    /// Sem a quebra de linha final (só o snapshot do LCD a exige).
+    Truncated,
     /// Linha sem `=`.
     BadLine(usize),
     UnknownKey(String),
@@ -379,6 +381,7 @@ pub enum SnapshotError {
 impl fmt::Display for SnapshotError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Truncated => write!(f, "arquivo cortado"),
             Self::BadLine(n) => write!(f, "linha {n} sem `chave=valor`"),
             Self::UnknownKey(k) => write!(f, "chave desconhecida `{k}`"),
             Self::DuplicateKey(k) => write!(f, "chave repetida `{k}`"),
@@ -609,7 +612,7 @@ impl SnapshotStore {
 }
 
 /// Escreve num temporário no mesmo diretório e troca com `rename`.
-fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+pub(super) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     let name = path.file_name().unwrap().to_string_lossy();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
     let result = (|| {

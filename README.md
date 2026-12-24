@@ -111,6 +111,22 @@ halo speed waterforce restore                        # volta ao estado de antes 
 
 Antes de cada `set`, `curve` ou `restore`, o halo grava o estado atual em `$XDG_STATE_HOME/halo/` (sem a variável, `~/.local/state/halo/`): `waterforce-speed.previous` é substituído a cada escrita, e `waterforce-speed.original` é gravado só na primeira e nunca mais alterado. Para começar um original novo, apague esse arquivo. Se a gravação falhar, nada é enviado. Dois `restore` seguidos alternam entre os dois últimos estados. Os códigos de saída são os mesmos do LED. O 2 vale também para uma curva inválida e quando o modo atual do lado não informado é um que o halo não repete.
 
+### Modo do LCD do Waterforce
+
+`halo lcd waterforce` troca o tema que a tela mostra, com o mesmo comando que o GIGABYTE Control Center envia ao selecionar um modo (`E7`, ver [docs/protocols/castor3.md](docs/protocols/castor3.md#modo-e-configuração)). Para só ler o estado da tela, use `halo probe waterforce-lcd`.
+
+```sh
+halo lcd waterforce set faith5              # troca o modo, sem salvar
+halo lcd waterforce set faith5 --dry-run    # só mostra o pacote
+halo lcd waterforce restore                 # volta ao modo de antes da última troca
+halo lcd waterforce restore --original      # volta ao modo de antes da primeira troca
+```
+
+- Modos: `faith1` a `faith5` e `function`, os nomes do GCC. Texto, imagem, GIF, vídeo, mascote e carrossel são recusados, porque dependem de arquivos ou de configuração que o halo ainda não escreve. O halo também não muda os itens nem as cores de cada tema.
+- **O modo não é salvo**: o halo não envia o `B6` do LCD. Mas o `B6` é o mesmo comando para a tela, o LED e a velocidade, então aplicar uma cor ou um perfil depois da troca pode salvá-la.
+- Depois do `E7`, o halo lê o modo de volta. Isso mostra que o aparelho aceitou a troca, não que a tela esteja desenhando. Se a leitura não confirmar, o comando termina com código 5 e não repete o envio.
+- Antes de cada troca, o modo atual vai para `waterforce-lcd.previous` e, só na primeira, para `waterforce-lcd.original`, no mesmo diretório e com as mesmas regras dos snapshots da velocidade. Os códigos de saída são os mesmos do LED.
+
 ### Daemon (`halod`)
 
 Os testes do daemon (`cargo test`) usam `dbus-daemon` privado e `strace` para conferir que o carregamento do LED não abre hidraw.

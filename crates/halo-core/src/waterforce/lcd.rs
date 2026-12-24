@@ -266,7 +266,7 @@ impl LcdResult {
 
 /// Espera a resposta de `query`, descartando outros input reports (os `DA` do
 /// kernel, ou um `F5` de outro item) até `timeout`.
-fn wait_for(
+pub(super) fn wait_for(
     source: &impl InputReports,
     query: LcdQuery,
     timeout: Duration,
