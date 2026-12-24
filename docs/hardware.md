@@ -88,7 +88,7 @@ As cores das fitas de 12 V provavelmente usam a ordem `BGR` (`rgb_cali`) e as AR
 
 O usuário ligou uma fita ARGB no `D_LED1`. O `CC 60` lido com a fita conectada é **idêntico byte a byte** ao de 2026-10-20: `strip_detect` continua `0x07` e as contagens continuam `0x00`. Ou seja, o `CC 60` não indica se há uma fita nem em qual porta.
 
-Cor estática enviada pelo script provisório [`scripts/dev/it5702-dled1-color.py`](../scripts/dev/it5702-dled1-color.py), com os pacotes do caminho de efeito de hardware do OpenRGB (`SetStripBuiltinEffectState`, `SetLEDEffect` e `ApplyEffect`):
+Cor estática enviada por um script provisório, hoje substituído pelo `halo led it5702`, com os pacotes do caminho de efeito de hardware do OpenRGB (`SetStripBuiltinEffectState`, `SetLEDEffect` e `ApplyEffect`):
 
 | Pacote | Bytes (o resto é zero) |
 |---|---|
@@ -97,6 +97,36 @@ Cor estática enviada pelo script provisório [`scripts/dev/it5702-dled1-color.p
 | `CC 28` | `cc 28` + `zone_sel0` = `0x20` (u32 LE) |
 
 Resultado visual, confirmado pelo usuário: `ff0000` deixou a fita **vermelha** e `ffffff` deixou a fita **branca**. A ordem `R G B` pedida no `color0` sai certa na fita, e o firmware aplica sozinho a calibração `GRB`. Depois de enviar, o `CC 60` continuou respondendo normalmente. Nada foi gravado na flash (nem `CC 47` nem `CC 5E`), então a cor não deve sobreviver a um desligamento.
+
+### O que o GCC confirma (análise de 2026-12-24)
+
+O módulo da placa-mãe do GCC 26.09.10.01 (`GBT_rgbMotherboard_UC_26.08.27.01.exe`) traz a `RgbMotherboard.dll` (sha256 `6e4d80a6…e22e`), em C#. A classe `MCU_8297` atende o IT5702 e foi lida depois de decompilada com o `ilspycmd`. A tabela descreve o que o código faz; o que já foi visto no aparelho está no ensaio logo abaixo:
+
+| Assunto | O que o GCC faz | Função |
+|---|---|---|
+| Cor estática | os mesmos `CC 25` e `CC 28` do OpenRGB: divisão 5 = `Strip_0`, zona `0x20`, tipo 1, cor em `B G R 00` | `SetLedEffect`, `write_to_mcu`, `Apply` |
+| Brilho do estático | 9 níveis: 26, 51, 77, 102, 128, 153, 179, 204 e 255 | tabela `LedBrightness`, limitada ao índice 8 |
+| Desligar | estático com cor 0 e brilho 255 | `TurnOffLed`, `TurnOff_DStrip` |
+| `CC 32` | a máscara parte de 0 na memória do programa e nunca é lida do aparelho | `Enable_DLedStripCtrl` |
+| `CC 47` (manter o LED) | só é enviado se o bit `0x01` do `support_cmd_flag` estiver ligado; nesta placa ele é `0x00` | `GetMcuInfo`, `SaveLedParameter` |
+| `CC 5E` | salva a configuração (o OpenRGB o descreve como gravação na flash) | `SaveSetting` |
+
+### Ensaio do `halo led it5702` (2026-12-24)
+
+Sete envios à fita do `D_LED1`, um por vez, com o OpenRGB fechado. Todos terminaram com código 0:
+
+| Hora | Comando | O que o usuário viu |
+|---|---|---|
+| 14:00:25 | `static --color ff0000` | vermelha (já parecia vermelha antes) |
+| 14:00:44 | `static --color 00ff00` | verde |
+| 14:01:07 | `static --color 0000ff` | azul |
+| 14:01:15 | `static --color ffffff --brightness 1` | branco fraco |
+| 14:01:22 | `static --color ffffff --brightness 9` | branco mais forte |
+| 14:01:31 | `off` | apagou |
+| 14:01:45 | `static --color ff0000` | voltou a ficar vermelha |
+
+- **Visto:** a ordem das três cores, a diferença entre os brilhos 1 e 9 e o `off`. O `CC 60` lido depois do último envio é idêntico ao de antes.
+- **Inferido, não testado:** os brilhos 2 a 8 (só a tabela do GCC), a perda da cor ao desligar o PC e o efeito do `CC 32 00` no `D_LED2`, que está vazio.
 
 ## AORUS Waterforce X 240 (Castor3)
 
