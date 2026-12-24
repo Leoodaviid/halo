@@ -39,7 +39,8 @@ Inventário de hardware, protocolos e permissões. Ver [hardware.md](hardware.md
    - ~~Curva que segue a temperatura.~~ Feito em 2026-10-27 (change `waterforce-cpu-feed`): o `halod` envia o Tctl com `E1`/`E0` a cada 2 s, como o `AorusLcdService`, protege com `E0` de 80 °C no SIGTERM e no `ExecStopPost`, e o D-Bus ganhou a temperatura da CPU e a curva da fan com degraus (`SetFanCurve`). Ensaios no aparelho em `docs/hardware.md`.
 5. `waterforce-lcd`:
    - ~~Leitura.~~ Feito em 2026-11-01 (change `waterforce-lcd-read`): `halo probe waterforce-lcd`, com o `E8` e só as leituras que o GCC faz para o modo atual (`DF`, `EA`, `E9`, a lista de mídia, `FD`, `FA` e `FC`).
-   - Modo, itens e cores (`E7`, `E2`, `E4`, `B6`), com snapshot e `restore` (change `waterforce-lcd-config`).
+   - ~~Troca de modo.~~ Feito em 2026-12-24 (change `waterforce-lcd-config`): `halo lcd waterforce set|restore`, só com o `E7`, sem salvar, com snapshots anterior e original. Testado no aparelho entre o `Faith4` e o `Faith5`.
+   - Itens, cores, carrossel e salvar (`E2`, `E4`, `FB`, `B6`), numa próxima change.
    - Por último, o envio de imagem, texto e vídeo (`F1`/`F2`), que grava na flash (change `waterforce-lcd-media`).
 6. ~~`waterforce-led`~~: feito em 2026-10-20. `halo led waterforce <efeito>` com os 14 efeitos do GCC e o desligado, paleta (`B0`–`B3`), brilho e velocidade. Confirmado no aparelho: o anel e as fans acendem juntos, e o `cycle` reproduz o modo de fábrica. O probe ganhou as leituras `DD`, `D9`, `C7` e `E8`.
 

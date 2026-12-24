@@ -12,6 +12,7 @@ use halo_core::it5702::{self, It5702Report, ProbeError};
 use halo_core::ram::{self, controller};
 use halo_core::waterforce::curve::Curve;
 use halo_core::waterforce::lcd::{self, LcdQuery, LcdReading};
+use halo_core::waterforce::lcd_mode::{self, LcdMode, LcdModeError, LcdSnapshotStore};
 use halo_core::waterforce::led::{self, ApplyError, Effect, LedSetting, Rgb};
 use halo_core::waterforce::probe::{
     self as wf_probe, CurvePoint, ProbeReport, ReadQuery, Reading, SpeedMode, model_name,
@@ -59,6 +60,42 @@ enum Command {
     Speed {
         #[command(subcommand)]
         device: SpeedDevice,
+    },
+    /// Troca o modo da tela de um dispositivo.
+    Lcd {
+        #[command(subcommand)]
+        device: LcdDevice,
+    },
+}
+
+#[derive(Subcommand)]
+enum LcdDevice {
+    /// LCD do AORUS Waterforce (1044:7a4d). Para só ler, use
+    /// `halo probe waterforce-lcd`.
+    Waterforce {
+        #[command(subcommand)]
+        action: WaterforceLcd,
+    },
+}
+
+#[derive(Subcommand)]
+enum WaterforceLcd {
+    /// Troca o modo com um único E7, sem salvar (nenhum B6). Antes, grava o
+    /// modo atual como snapshot em $XDG_STATE_HOME/halo/.
+    Set {
+        /// Tema do GIGABYTE Control Center.
+        #[arg(value_parser = PossibleValuesParser::new(LcdMode::NAMES)
+            .map(|s: String| LcdMode::from_name(&s).unwrap()))]
+        mode: LcdMode,
+        /// Mostra o pacote sem abrir o aparelho nem gravar snapshot.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Volta ao modo de antes da última troca do halo, também sem salvar.
+    Restore {
+        /// Volta ao modo de antes da primeira troca do halo.
+        #[arg(long)]
+        original: bool,
     },
 }
 
@@ -282,6 +319,9 @@ fn main() -> ExitCode {
         Command::Probe {
             device: ProbeDevice::RamController,
         } => probe_ram_controller(sys, &cli.dev_root),
+        Command::Lcd {
+            device: LcdDevice::Waterforce { action },
+        } => lcd_waterforce(sys, action),
         Command::Telemetry {
             device: TelemetryDevice::Waterforce { watch },
         } => {
@@ -449,6 +489,111 @@ fn speed_waterforce(sys: &Path, action: WaterforceSpeed) -> ExitCode {
         }
         Err(e) => fail(&e, speed_exit_code(&e)),
     }
+}
+
+fn lcd_waterforce(sys: &Path, action: WaterforceLcd) -> ExitCode {
+    let store = || {
+        speed::state_dir()
+            .map(LcdSnapshotStore::new)
+            .ok_or(LcdModeError::NoStateDir)
+    };
+    let result = match action {
+        WaterforceLcd::Set {
+            mode,
+            dry_run: true,
+        } => {
+            print!("{}", format_packets(&[mode.payload().to_vec()]));
+            return ExitCode::SUCCESS;
+        }
+        WaterforceLcd::Set { mode, .. } => {
+            store().and_then(|store| lcd_mode::set(sys, &store, mode).map(|a| (store, a)))
+        }
+        WaterforceLcd::Restore { original } => {
+            let which = if original {
+                Which::Original
+            } else {
+                Which::Previous
+            };
+            store().and_then(|store| lcd_mode::restore(sys, &store, which).map(|a| (store, a)))
+        }
+    };
+    match result {
+        Ok((store, applied)) => {
+            print!("{}", format_lcd_applied(&store, &applied));
+            let s = &applied.switched;
+            if s.confirmed() {
+                return ExitCode::SUCCESS;
+            }
+            let read = match s.after {
+                Some(m) => format!("o aparelho diz que está no {}", format_lcd_mode(m)),
+                None => "o aparelho não respondeu à leitura do modo".to_owned(),
+            };
+            fail(
+                &format!(
+                    "o E7 foi enviado, mas a troca não foi confirmada: {read}. Para voltar: halo lcd waterforce restore"
+                ),
+                EXIT_FAILURE,
+            )
+        }
+        Err(e) => fail(&e, lcd_exit_code(&e)),
+    }
+}
+
+fn lcd_exit_code(err: &LcdModeError) -> u8 {
+    match err {
+        LcdModeError::NotFound | LcdModeError::Open(OpenError::NotFound(_)) => EXIT_NOT_FOUND,
+        LcdModeError::Open(OpenError::PermissionDenied(_)) => EXIT_PERMISSION,
+        _ => EXIT_FAILURE,
+    }
+}
+
+fn format_lcd_mode(mode: i16) -> String {
+    format!(
+        "modo {mode} ({})",
+        lcd::mode_name(mode).unwrap_or("desconhecido")
+    )
+}
+
+fn format_lcd_applied(store: &LcdSnapshotStore, a: &lcd_mode::Applied) -> String {
+    let s = &a.switched;
+    let mut out = String::new();
+    let _ = writeln!(out, "Antes:  {}", format_lcd_mode(i16::from(s.before.mode)));
+    let after = s.after.map_or("sem resposta".to_owned(), format_lcd_mode);
+    let _ = writeln!(out, "Agora:  {after}");
+    if s.before.logo_missing() {
+        let _ = writeln!(
+            out,
+            "Aviso: o aparelho não respondeu à leitura do logo (E9). O snapshot ficou sem ele, e uma volta a este Faith5 usa o param 0."
+        );
+    }
+    let _ = writeln!(
+        out,
+        "Snapshot anterior: {}",
+        store.path(Which::Previous).display()
+    );
+    let created = if s.original_created {
+        " (criado agora)"
+    } else {
+        ""
+    };
+    let _ = writeln!(
+        out,
+        "Snapshot original: {}{created}",
+        store.path(Which::Original).display()
+    );
+    let _ = writeln!(
+        out,
+        "Enviado a {} ({}):",
+        a.devnode.display(),
+        model_name(s.before.model).unwrap_or("modelo desconhecido")
+    );
+    out.push_str(&format_packets(&[s.payload.to_vec()]));
+    let _ = writeln!(
+        out,
+        "O halo não salvou o modo no aparelho. Uma aplicação de LED ou de velocidade termina com B6 e pode salvá-lo."
+    );
+    let _ = writeln!(out, "Para voltar: halo lcd waterforce restore");
+    out
 }
 
 fn speed_exit_code(err: &SpeedError) -> u8 {
@@ -1786,5 +1931,57 @@ mod tests {
         assert_eq!(exit_code(&denied), EXIT_PERMISSION);
         let short = ProbeError::Decode(it5702::DecodeError::ShortResponse(10));
         assert_eq!(exit_code(&short), EXIT_FAILURE);
+    }
+
+    #[test]
+    fn saida_da_troca_do_lcd() {
+        let store = LcdSnapshotStore::new("/estado/halo");
+        let mut applied = lcd_mode::Applied {
+            devnode: "/dev/hidraw99".into(),
+            switched: lcd_mode::Switched {
+                before: lcd_mode::LcdSnapshot {
+                    taken_unix: 1,
+                    model: 0,
+                    mode: 3,
+                    logo: None,
+                },
+                payload: LcdMode::Faith5.payload(),
+                original_created: true,
+                after: Some(4),
+            },
+        };
+        let out = format_lcd_applied(&store, &applied);
+        for part in [
+            "Antes:  modo 3 (Faith4)\nAgora:  modo 4 (Faith5)\n",
+            "/estado/halo/waterforce-lcd.previous\n",
+            "/estado/halo/waterforce-lcd.original (criado agora)\n",
+            "\n99 E7 05 00\n",
+            "O halo não salvou o modo",
+            "termina com B6 e pode salvá-lo",
+            "halo lcd waterforce restore",
+        ] {
+            assert!(out.contains(part), "{part}: {out}");
+        }
+        assert!(!out.contains("Aviso"), "{out}");
+        applied.switched.before.mode = 4;
+        let out = format_lcd_applied(&store, &applied);
+        assert!(
+            out.contains("não respondeu à leitura do logo (E9)"),
+            "{out}"
+        );
+        applied.switched.after = None;
+        let out = format_lcd_applied(&store, &applied);
+        assert!(out.contains("Agora:  sem resposta\n"), "{out}");
+        assert!(out.contains("O halo não salvou o modo"), "{out}");
+    }
+
+    #[test]
+    fn codigos_de_saida_do_lcd() {
+        assert_eq!(lcd_exit_code(&LcdModeError::NotFound), EXIT_NOT_FOUND);
+        let denied = LcdModeError::Open(OpenError::PermissionDenied("/dev/hidraw99".into()));
+        assert_eq!(lcd_exit_code(&denied), EXIT_PERMISSION);
+        assert!(denied.to_string().contains("packaging/udev/70-halo.rules"));
+        assert_eq!(lcd_exit_code(&LcdModeError::UnknownModel(5)), EXIT_FAILURE);
+        assert_eq!(lcd_exit_code(&LcdModeError::NoTime), EXIT_FAILURE);
     }
 }

@@ -905,7 +905,28 @@ Testes seguintes, no mesmo dia:
 
 - **Corte de energia:** o usuário relatou que, depois de cortar a energia, a tela acende ao ligar e apaga logo em seguida, ficando como antes. O probe das 20:28 foi feito nesse boot (o corte foi às 18:59–19:18), e mostrou a configuração acima. O corte de energia não resolve.
 - **`halod` parado (20:34:58–20:35:42):** `systemctl --user stop halod.service`, com a proteção normal (`E0` de 80 °C do daemon e do `ExecStopPost`, janela de 8 s), e `start` depois. Com o `halod` parado, **a tela continuou preta**, sem mostrar nem os 80 °C. O feed contínuo do `halod` não é o que mantém a tela apagada. O Tctl lido pelo feed estava normal (`k10temp` `Tctl`, 39 °C).
-- **Hipótese mais forte, não confirmada:** o que aparece ao ligar é a animação de partida do firmware, e o tema `Faith4` (modo 3) não desenha nada quando o firmware passa para ele. Testar isso exige uma escrita, trocar o modo com o `E7` (`LcdApi.SetMode`), que fica para a change `waterforce-lcd-config`. A suspeita antiga, o `E1` enviado logo ao iniciar (o GCC espera 20 s, `CoolerDataApi.GetCoolerData`), fica mais fraca: a tela já funcionou com o `halod` de 27 a 31/10, e pará-lo não a trouxe de volta. Mas não foi descartada para o momento do boot, porque não se sabe se a tela apaga antes ou depois do primeiro `E1`.
+- **Hipótese mais forte naquele dia, descartada em 2026-12-24 (abaixo):** o que aparece ao ligar é a animação de partida do firmware, e o tema `Faith4` (modo 3) não desenha nada quando o firmware passa para ele. Testar isso exige uma escrita, trocar o modo com o `E7` (`LcdApi.SetMode`), que fica para a change `waterforce-lcd-config`. A suspeita antiga, o `E1` enviado logo ao iniciar (o GCC espera 20 s, `CoolerDataApi.GetCoolerData`), fica mais fraca: a tela já funcionou com o `halod` de 27 a 31/10, e pará-lo não a trouxe de volta. Mas não foi descartada para o momento do boot, porque não se sabe se a tela apaga antes ou depois do primeiro `E1`.
+
+**2026-12-24, a tela voltou a desenhar:**
+
+- **09:55:07, `halo probe waterforce-lcd --raw`:** código 0, com as mesmas três respostas da tabela acima (modo 3, os mesmos itens e as mesmas cores). O `halod` estava ativo.
+- **Observação do usuário, no mesmo dia:** a tela mostra os indicadores corretamente.
+- **Conclusão:** o `Faith4` desenha neste aparelho, com a mesma configuração lida quando a tela estava preta. A hipótese do tema está descartada.
+- **Não se sabe** quando a tela voltou nem por quê. Houve vários boots desde 2026-11-01, e até ali o halo não tinha enviado nenhum comando de escrita do LCD. A causa da tela preta continua desconhecida; se ela voltar, anotar a hora e rodar o probe antes de reiniciar.
+
+### Troca do modo do LCD (2026-12-24)
+
+Ensaio da change `waterforce-lcd-config`, com a tela já desenhando, o `halod` ativo e nenhum `B6` enviado pelo comando:
+
+| Hora | Enviado | `E8` depois | Outras leituras |
+|---|---|---|---|
+| 11:48:54 | `99 E7 05 00` (`halo lcd waterforce set faith5`) | `99 e8 05` (modo 4, `Faith5`) | `99 e9 00` (logo 0); `99 ea 05 ff 00 ff 00 ff ff` |
+| 11:49:11 | `99 E7 04 00` (`restore --original`) | `99 e8 04` (modo 3, `Faith4`) | `DF` e `EA` iguais aos de antes do ensaio |
+
+- **Visto:** o aparelho aceitou os dois `E7` na primeira tentativa, sem `E2` nem `B6`. O usuário relatou que a tela mudou no `Faith5`, sem detalhar o que ela mostrava. Depois da volta, confirmou que ela estava normal. O `halod` continuou no mesmo processo, sem nada no journal, e a telemetria seguiu normal depois.
+- **Visto:** cada tema tem as próprias cores no `EA`, e o `E9` responde neste aparelho.
+- **Inferido, não testado:** sem o `B6`, o modo trocado deve se perder num corte de energia, como o `E5` da velocidade.
+- **Não testado:** os modos `Faith1` a `Faith3` e `Function`.
 
 ## Mouse Logitech G502 SE HERO
 
