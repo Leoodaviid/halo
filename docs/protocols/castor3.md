@@ -140,6 +140,8 @@ Itens do `DF`/`E2` (`enum Display`, `ucCooler.Models.Lcd/Display.cs`), um byte 0
 
 **Leituras por modo** (`LcdControl.cs`, linhas 195–330): ao abrir a página do LCD, o GCC lê o `E8` e só as leituras do modo atual. Nos modos 0 a 3 e 5, `DF` e `EA <modo+1>`; no 4, `E9` e `EA`; no 6, `EA`; nos modos 7 a 9, `F3`, `F4`, `F5` (lista), `FD <modo+1>` e `FA <disco>`; no 11, `FC`; nos outros, nada. O `F3` vai por `CoolerApi.Send`, sem resposta, e só existe nos modos de mídia. O `halo probe waterforce-lcd` segue exatamente essa sequência.
 
+**Seleção de um modo** (`LcdControl.cs`, `OnSelectIndexChange_DisplayMode`): `E7` com `param` 0, espera de 200 ms, `E2` com os itens guardados (só nos modos 0 a 3 e 5), mais 200 ms e a leitura da configuração. O `B6` não está nesse fluxo, só no `OnClickApply`. O `halo lcd waterforce` envia só o `E7`, espera 200 ms e lê o `E8`. Testado no X 240 em 2026-12-24, do modo 3 para o 4 e de volta: o `E7` vale sem o `E2` e sem o `B6` (ver [hardware.md](../hardware.md)).
+
 ### Dados de sistema (`AorusLcdService`)
 
 Para o 7A4D, o serviço (`CoolerDataApi.GetCoolerData`) espera 20 s, manda o nome da CPU (`E1`) uma vez e depois manda o `E0` em laço, **sem `Sleep`**: o ritmo é o das leituras do `MakeCpuData` (WMI e `GbtCpuDll`). O intervalo de 1 s (`Sleep(1000)`) vale só para o 7A51, o X II Elite e os modelos com LCD de `IsLcdCmdCpuInfoPid`. Nesse ramo do 7A4D, o campo `LiqiudTemperature` nunca é preenchido, e o byte da temperatura do líquido vai como 0.
